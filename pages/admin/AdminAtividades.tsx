@@ -1,6 +1,6 @@
 import React, { useEffect, useState } from 'react';
 import { supabase } from '../../supabaseClient';
-import { Geral } from '../../types';
+import { Geral, Organization } from '../../types';
 import { 
   Plus, 
   Search, 
@@ -20,14 +20,26 @@ import {
   ArrowRight,
   Sparkles,
   ToggleLeft,
-  ToggleRight
+  ToggleRight,
+  Building2,
+  Globe,
+  Lock,
+  Shield
 } from 'lucide-react';
 
 export const AdminAtividades: React.FC = () => {
   const [services, setServices] = useState<Geral[]>([]);
+  const [organizations, setOrganizations] = useState<Organization[]>([]);
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
   const [uploading, setUploading] = useState(false);
+
+  // Multi-Tenant Context
+  const [isSuperAdminView, setIsSuperAdminView] = useState(true);
+  const [activeTenantOrgId, setActiveTenantOrgId] = useState<string | null>(() => {
+    return localStorage.getItem('uai_active_simulated_org_id') || localStorage.getItem('active_tenant_filter') || null;
+  });
+  const [selectedOrgFilter, setSelectedOrgFilter] = useState<string>('todas');
 
   // Filtros
   const [searchTerm, setSearchTerm] = useState('');
@@ -44,12 +56,14 @@ export const AdminAtividades: React.FC = () => {
     primaria: boolean;
     dependencia: number | null;
     ativa: boolean;
+    organization_id: string | null;
   }>({
     nome: '',
     imagem: '',
     primaria: false,
     dependencia: null,
-    ativa: true
+    ativa: true,
+    organization_id: null
   });
 
   // Modal de Realocação de dependências órfãs
@@ -67,6 +81,37 @@ export const AdminAtividades: React.FC = () => {
         .order('nome', { ascending: true });
       if (error) throw error;
       setServices(data || []);
+
+      // Buscar organizações disponíveis
+      const { data: orgsData } = await supabase
+        .from('organizations')
+        .select('*')
+        .order('nome', { ascending: true });
+      if (orgsData) setOrganizations(orgsData);
+
+      // Verificar contexto do usuário
+      const { data: { session } } = await supabase.auth.getSession();
+      if (session?.user) {
+        const userEmail = (session.user.email || '').toLowerCase().trim();
+        const isMaster = userEmail === 'peboorba@gmail.com';
+        const viewMode = localStorage.getItem('admin_view_mode') || 'super_admin';
+        const simulatedOrg = localStorage.getItem('uai_active_simulated_org_id') || localStorage.getItem('active_tenant_filter') || null;
+
+        if (isMaster) {
+          setIsSuperAdminView(viewMode === 'super_admin');
+          setActiveTenantOrgId(viewMode === 'tenant_admin' ? simulatedOrg : null);
+        } else {
+          const { data: usr } = await supabase
+            .from('users')
+            .select('organization_id, is_super_admin, tipo')
+            .eq('uuid', session.user.id)
+            .maybeSingle();
+
+          const isSuper = usr?.is_super_admin === true || ['joubertlima@gmail.com', 'telmo.mateus@gmail.com', 'cainhomo57@gmail.com', 'caio@gmail.com'].includes(userEmail);
+          setIsSuperAdminView(isSuper);
+          setActiveTenantOrgId(usr?.organization_id || null);
+        }
+      }
     } catch (err: any) {
       console.error('Erro ao buscar serviços:', err);
     } finally {
@@ -76,6 +121,24 @@ export const AdminAtividades: React.FC = () => {
 
   useEffect(() => {
     fetchServices();
+
+    const handleViewModeChange = (e: any) => {
+      const { viewMode, orgId } = e.detail || {};
+      if (viewMode === 'tenant_admin') {
+        setIsSuperAdminView(false);
+        setActiveTenantOrgId(orgId);
+        setSelectedOrgFilter(orgId || 'todas');
+      } else {
+        setIsSuperAdminView(true);
+        setActiveTenantOrgId(null);
+        setSelectedOrgFilter('todas');
+      }
+    };
+
+    window.addEventListener('admin_view_mode_changed', handleViewModeChange);
+    return () => {
+      window.removeEventListener('admin_view_mode_changed', handleViewModeChange);
+    };
   }, []);
 
   // Primary categories lookup map
@@ -85,8 +148,19 @@ export const AdminAtividades: React.FC = () => {
     parentMap[s.id] = s.nome;
   });
 
+  const getOrgName = (orgId?: string | null) => {
+    if (!orgId) return 'Padrão UAI Fix (Global)';
+    const found = organizations.find(o => o.id === orgId);
+    return found ? found.nome : 'Empresa Parceira';
+  };
+
   // Quick Toggle Status
   const handleToggleStatus = async (item: Geral) => {
+    if (!isSuperAdminView && !item.organization_id) {
+      alert('Esta atividade pertence ao Catálogo Base Global da UAI Fix e não pode ser modificada por organizações parceiras.');
+      return;
+    }
+
     const newStatus = !item.ativa;
     try {
       // Optimistic update
@@ -111,20 +185,29 @@ export const AdminAtividades: React.FC = () => {
       imagem: '',
       primaria: false,
       dependencia: primaryCategories.length > 0 ? primaryCategories[0].id : null,
-      ativa: true
+      ativa: true,
+      organization_id: !isSuperAdminView 
+        ? activeTenantOrgId 
+        : (selectedOrgFilter !== 'todas' && selectedOrgFilter !== 'global' ? selectedOrgFilter : null)
     });
     setIsModalOpen(true);
   };
 
   // Open Edit Modal
   const handleOpenEdit = (item: Geral) => {
+    if (!isSuperAdminView && !item.organization_id) {
+      alert('Esta atividade pertence ao Catálogo Base Global da UAI Fix e está em modo somente leitura para a sua organização.');
+      return;
+    }
+
     setEditingId(item.id);
     setFormData({
       nome: item.nome || '',
       imagem: item.imagem || '',
       primaria: !!item.primaria,
       dependencia: item.dependencia || null,
-      ativa: item.ativa !== false
+      ativa: item.ativa !== false,
+      organization_id: item.organization_id || null
     });
     setIsModalOpen(true);
   };
@@ -190,7 +273,8 @@ export const AdminAtividades: React.FC = () => {
       imagem: formData.imagem || '',
       primaria: formData.primaria,
       dependencia: formData.primaria ? null : formData.dependencia,
-      ativa: formData.ativa
+      ativa: formData.ativa,
+      organization_id: formData.organization_id || null
     };
 
     await executeSave(payload);
@@ -242,7 +326,8 @@ export const AdminAtividades: React.FC = () => {
         imagem: formData.imagem || '',
         primaria: formData.primaria,
         dependencia: formData.dependencia,
-        ativa: formData.ativa
+        ativa: formData.ativa,
+        organization_id: formData.organization_id || null
       };
       await executeSave(payload);
       setIsReassignModalOpen(false);
@@ -254,7 +339,12 @@ export const AdminAtividades: React.FC = () => {
   };
 
   // Excluir Atividade
-  const handleDelete = async (id: number, nome: string) => {
+  const handleDelete = async (id: number, nome: string, itemOrgId?: string | null) => {
+    if (!isSuperAdminView && !itemOrgId) {
+      alert(`A atividade "${nome}" pertence ao Catálogo Base Global da UAI Fix e não pode ser excluída por parceiros.`);
+      return;
+    }
+
     // Verifica se possui dependentes
     const children = services.filter(s => s.dependencia === id);
     if (children.length > 0) {
@@ -294,7 +384,21 @@ export const AdminAtividades: React.FC = () => {
       filterParent === 'all' || 
       (s.dependencia?.toString() === filterParent);
 
-    return matchesSearch && matchesType && matchesStatus && matchesParent;
+    // Multi-tenant filter
+    let matchesOrg = true;
+    if (!isSuperAdminView) {
+      // Gestor de Organização: vê globais (sem org) + as da sua organização
+      matchesOrg = !s.organization_id || s.organization_id === activeTenantOrgId;
+    } else {
+      // Super Admin: respeita o filtro selecionado
+      if (selectedOrgFilter === 'global') {
+        matchesOrg = !s.organization_id;
+      } else if (selectedOrgFilter !== 'todas') {
+        matchesOrg = s.organization_id === selectedOrgFilter;
+      }
+    }
+
+    return matchesSearch && matchesType && matchesStatus && matchesParent && matchesOrg;
   });
 
   const totalPrimary = services.filter(s => s.primaria).length;
@@ -362,7 +466,7 @@ export const AdminAtividades: React.FC = () => {
 
       {/* Barra de Filtros e Busca */}
       <div className="bg-white p-5 rounded-3xl border border-slate-200/80 shadow-xs space-y-4">
-        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
+        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-3">
           
           {/* Busca por Texto */}
           <div className="relative">
@@ -375,6 +479,28 @@ export const AdminAtividades: React.FC = () => {
               className="w-full pl-10 pr-4 py-2.5 bg-slate-50 border border-slate-200 rounded-xl text-xs font-semibold text-slate-800 placeholder:text-slate-400 outline-none focus:border-blue-500 focus:bg-white transition-all"
             />
           </div>
+
+          {/* Filtro por Organização (Multi-Tenant) */}
+          {isSuperAdminView ? (
+            <div>
+              <select
+                value={selectedOrgFilter}
+                onChange={e => setSelectedOrgFilter(e.target.value)}
+                className="w-full px-3.5 py-2.5 bg-slate-50 border border-slate-200 rounded-xl text-xs font-semibold text-slate-800 outline-none focus:border-blue-500 focus:bg-white transition-all font-sans"
+              >
+                <option value="todas">🏢 Todas as Atividades</option>
+                <option value="global">🌐 Somente Padrão Global UAI Fix</option>
+                {organizations.map(org => (
+                  <option key={org.id} value={org.id}>🏢 {org.nome}</option>
+                ))}
+              </select>
+            </div>
+          ) : (
+            <div className="flex items-center px-3.5 py-2.5 bg-blue-50/80 border border-blue-200 rounded-xl text-xs font-bold text-blue-900 gap-2 truncate">
+              <Building2 size={15} className="text-blue-600 flex-shrink-0" />
+              <span className="truncate">{getOrgName(activeTenantOrgId)} + Globais</span>
+            </div>
+          )}
 
           {/* Filtro por Tipo */}
           <div>
@@ -439,6 +565,7 @@ export const AdminAtividades: React.FC = () => {
                 <tr>
                   <th className="px-6 py-4">ID</th>
                   <th className="px-6 py-4">Atividade / Imagem</th>
+                  <th className="px-6 py-4">Âmbito / Empresa</th>
                   <th className="px-6 py-4">Tipo</th>
                   <th className="px-6 py-4">Categoria Pai</th>
                   <th className="px-6 py-4 text-center">Status</th>
@@ -476,6 +603,21 @@ export const AdminAtividades: React.FC = () => {
                         </div>
                       </td>
 
+                      {/* Âmbito / Empresa (Multi-Tenant) */}
+                      <td className="px-6 py-4">
+                        {!item.organization_id ? (
+                          <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[10px] font-black uppercase tracking-wider bg-amber-50 text-amber-800 border border-amber-300">
+                            <Globe size={11} className="text-amber-600" />
+                            <span>Padrão UAI Fix</span>
+                          </span>
+                        ) : (
+                          <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[10px] font-bold bg-blue-50 text-blue-700 border border-blue-200">
+                            <Building2 size={11} className="text-blue-600" />
+                            <span className="truncate max-w-[130px]">{getOrgName(item.organization_id)}</span>
+                          </span>
+                        )}
+                      </td>
+
                       {/* Tipo */}
                       <td className="px-6 py-4">
                         {item.primaria ? (
@@ -510,12 +652,13 @@ export const AdminAtividades: React.FC = () => {
                       <td className="px-6 py-4 text-center">
                         <button
                           onClick={() => handleToggleStatus(item)}
-                          className={`inline-flex items-center gap-1 px-3 py-1 rounded-full text-[11px] font-bold border transition-all active:scale-95 ${
+                          disabled={!isSuperAdminView && !item.organization_id}
+                          className={`inline-flex items-center gap-1 px-3 py-1 rounded-full text-[11px] font-bold border transition-all active:scale-95 disabled:opacity-50 disabled:cursor-not-allowed ${
                             item.ativa !== false
                               ? 'bg-emerald-50 text-emerald-700 border-emerald-200 hover:bg-emerald-100'
                               : 'bg-red-50 text-red-600 border-red-200 hover:bg-red-100'
                           }`}
-                          title="Clique para alternar o status"
+                          title={!isSuperAdminView && !item.organization_id ? 'Atividade global: somente leitura para empresas parceiras' : 'Clique para alternar o status'}
                         >
                           {item.ativa !== false ? (
                             <>
@@ -534,20 +677,29 @@ export const AdminAtividades: React.FC = () => {
                       {/* Ações */}
                       <td className="px-6 py-4 text-right">
                         <div className="flex items-center justify-end gap-2">
-                          <button
-                            onClick={() => handleOpenEdit(item)}
-                            className="p-2 rounded-xl bg-slate-100 hover:bg-blue-50 hover:text-blue-600 text-slate-600 transition-all active:scale-95"
-                            title="Editar atividade"
-                          >
-                            <Edit2 size={14} />
-                          </button>
-                          <button
-                            onClick={() => handleDelete(item.id, item.nome)}
-                            className="p-2 rounded-xl bg-slate-100 hover:bg-red-50 hover:text-red-600 text-slate-600 transition-all active:scale-95"
-                            title="Excluir atividade"
-                          >
-                            <Trash2 size={14} />
-                          </button>
+                          {!isSuperAdminView && !item.organization_id ? (
+                            <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-xl bg-slate-100 text-slate-400 text-[10px] font-bold border border-slate-200/60" title="Catálogo Global Base: Somente leitura para organizações parceiras">
+                              <Lock size={12} />
+                              <span>Global</span>
+                            </span>
+                          ) : (
+                            <>
+                              <button
+                                onClick={() => handleOpenEdit(item)}
+                                className="p-2 rounded-xl bg-slate-100 hover:bg-blue-50 hover:text-blue-600 text-slate-600 transition-all active:scale-95"
+                                title="Editar atividade"
+                              >
+                                <Edit2 size={14} />
+                              </button>
+                              <button
+                                onClick={() => handleDelete(item.id, item.nome, item.organization_id)}
+                                className="p-2 rounded-xl bg-slate-100 hover:bg-red-50 hover:text-red-600 text-slate-600 transition-all active:scale-95"
+                                title="Excluir atividade"
+                              >
+                                <Trash2 size={14} />
+                              </button>
+                            </>
+                          )}
                         </div>
                       </td>
 
@@ -598,6 +750,35 @@ export const AdminAtividades: React.FC = () => {
                   placeholder="Ex: Faxina Residencial Completa, Instalação Elétrica, etc."
                   className="w-full px-4 py-3 bg-slate-50 border border-slate-200 rounded-2xl text-xs font-bold text-slate-900 outline-none focus:border-blue-500 focus:bg-white transition-all"
                 />
+              </div>
+
+              {/* Âmbito da Atividade / Organização (Multi-Tenant) */}
+              <div>
+                <label className="text-[10px] font-bold text-slate-400 uppercase tracking-wider block mb-1.5">
+                  Âmbito da Atividade (Multi-Tenant)
+                </label>
+                {isSuperAdminView ? (
+                  <select
+                    value={formData.organization_id || ''}
+                    onChange={e => setFormData({ ...formData, organization_id: e.target.value || null })}
+                    className="w-full px-4 py-2.5 bg-slate-50 border border-slate-200 rounded-2xl text-xs font-bold text-slate-900 outline-none focus:border-blue-500 focus:bg-white transition-all"
+                  >
+                    <option value="">🌐 Catálogo Global (Padrão para todas as empresas)</option>
+                    {organizations.map(org => (
+                      <option key={org.id} value={org.id}>🏢 Exclusivo: {org.nome}</option>
+                    ))}
+                  </select>
+                ) : (
+                  <div className="px-4 py-3 bg-blue-50/80 border border-blue-200 rounded-2xl flex items-center justify-between text-xs">
+                    <div className="flex items-center gap-2">
+                      <Building2 size={16} className="text-blue-600" />
+                      <span className="font-bold text-blue-950">Exclusiva de: {getOrgName(activeTenantOrgId)}</span>
+                    </div>
+                    <span className="text-[10px] font-black uppercase text-blue-700 bg-white px-2 py-0.5 rounded-full border border-blue-200">
+                      Sua Empresa
+                    </span>
+                  </div>
+                )}
               </div>
 
               {/* Tipo: Primária ou Secundária */}
@@ -653,9 +834,11 @@ export const AdminAtividades: React.FC = () => {
                   >
                     <option value="">Selecione a categoria pai...</option>
                     {primaryCategories
-                      .filter(p => p.id !== editingId)
+                      .filter(p => p.id !== editingId && (!p.organization_id || p.organization_id === formData.organization_id))
                       .map(p => (
-                        <option key={p.id} value={p.id}>{p.nome}</option>
+                        <option key={p.id} value={p.id}>
+                          {p.nome} {!p.organization_id ? '(🌐 Global)' : `(🏢 ${getOrgName(p.organization_id)})`}
+                        </option>
                       ))}
                   </select>
                 </div>

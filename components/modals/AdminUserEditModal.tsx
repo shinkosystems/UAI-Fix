@@ -146,7 +146,7 @@ export const AdminUserEditModal: React.FC<AdminUserEditModalProps> = ({
       setWhatsapp(formatPhone(user.whatsapp));
       setCpf(formatCpf(user.cpf));
       setSexo(user.sexo || '');
-      setTipo(user.tipo || 'Consumidor');
+      setTipo(user.tipo || 'Profissional');
       setAtivo(user.ativo !== undefined ? user.ativo : true);
       setFotoperfil(user.fotoperfil || '');
       setBiografia(user.biografia || '');
@@ -165,14 +165,40 @@ export const AdminUserEditModal: React.FC<AdminUserEditModalProps> = ({
       setComplemento(user.complemento || '');
       setSelectedStateId(user.estado || '');
       setSelectedCityId(user.cidade || '');
+    } else {
+      // Modo Criação: Novo Colaborador / Operador
+      const activeOrg = localStorage.getItem('uai_active_simulated_org_id') || localStorage.getItem('active_tenant_filter') || '';
+      setNome('');
+      setEmail('');
+      setWhatsapp('');
+      setCpf('');
+      setSexo('N');
+      setTipo('Profissional');
+      setAtivo(true);
+      setFotoperfil('');
+      setBiografia('');
+      setSelectedActivities([]);
 
-      setMessage(null);
-      setServiceSearchTerm('');
-      setActiveTab('pessoal');
+      setOrganizationId(activeOrg && activeOrg !== 'todas' ? activeOrg : '');
+      setCargo('Operador Técnico');
+      setDepartamento('Operações & Campo');
+      setIsSuperAdmin(false);
+
+      setCep('');
+      setRua('');
+      setNumero('');
+      setBairro('');
+      setComplemento('');
+      setSelectedStateId('');
+      setSelectedCityId('');
     }
+
+    setMessage(null);
+    setServiceSearchTerm('');
+    setActiveTab('pessoal');
   }, [user, isOpen]);
 
-  if (!isOpen || !user) return null;
+  if (!isOpen) return null;
 
   const isProfessional = tipo.toLowerCase() === 'profissional' || tipo.toLowerCase() === 'prestador';
 
@@ -274,29 +300,48 @@ export const AdminUserEditModal: React.FC<AdminUserEditModalProps> = ({
         numero: numero.trim(),
         bairro: bairro.trim(),
         complemento: complemento.trim(),
-        estado: selectedStateId ? Number(selectedStateId) : user.estado,
-        cidade: selectedCityId ? Number(selectedCityId) : user.cidade,
+        estado: selectedStateId ? Number(selectedStateId) : (user ? user.estado : null),
+        cidade: selectedCityId ? Number(selectedCityId) : (user ? user.cidade : null),
       };
 
-      let query = supabase.from('users').update(updateData);
-      
-      if (user.uuid) {
-        query = query.eq('uuid', user.uuid);
+      if (user) {
+        let query = supabase.from('users').update(updateData);
+        if (user.uuid) {
+          query = query.eq('uuid', user.uuid);
+        } else {
+          query = query.eq('id', user.id);
+        }
+
+        const { error } = await query;
+        if (error) throw error;
+
+        const updatedUser: User = {
+          ...user,
+          ...updateData,
+        };
+
+        setMessage({ type: 'success', text: 'Usuário atualizado com sucesso!' });
+        onUserUpdated(updatedUser);
       } else {
-        query = query.eq('id', user.id);
+        // Novo Usuário / Colaborador
+        const newUuid = crypto.randomUUID();
+        const insertData: any = {
+          ...updateData,
+          uuid: newUuid,
+          ativo: ativo !== undefined ? ativo : true
+        };
+
+        const { data: createdUser, error: insertError } = await supabase
+          .from('users')
+          .insert([insertData])
+          .select()
+          .single();
+
+        if (insertError) throw insertError;
+
+        setMessage({ type: 'success', text: 'Colaborador cadastrado com sucesso!' });
+        onUserUpdated(createdUser || { ...insertData, id: Date.now() });
       }
-
-      const { error } = await query;
-
-      if (error) throw error;
-
-      const updatedUser: User = {
-        ...user,
-        ...updateData,
-      };
-
-      setMessage({ type: 'success', text: 'Usuário atualizado com sucesso!' });
-      onUserUpdated(updatedUser);
 
       setTimeout(() => {
         onClose();
@@ -320,22 +365,22 @@ export const AdminUserEditModal: React.FC<AdminUserEditModalProps> = ({
               {fotoperfil ? (
                 <img src={fotoperfil} alt={nome} className="w-full h-full object-cover" />
               ) : (
-                <span>{nome?.substring(0, 2).toUpperCase() || 'US'}</span>
+                <span>{nome?.substring(0, 2).toUpperCase() || (user ? 'US' : 'NO')}</span>
               )}
             </div>
             <div>
               <div className="flex items-center space-x-2">
-                <h2 className="text-lg font-bold truncate max-w-xs">{nome || 'Detalhes do Usuário'}</h2>
+                <h2 className="text-lg font-bold truncate max-w-xs">{user ? (nome || 'Detalhes do Usuário') : (nome || 'Novo Colaborador / Operador')}</h2>
                 <span className={`px-2 py-0.5 rounded text-[10px] font-extrabold uppercase tracking-wider ${
-                  ativo ? 'bg-emerald-500/20 text-emerald-300 border border-emerald-500/30' : 'bg-rose-500/20 text-rose-300 border border-rose-500/30'
+                  user ? (ativo ? 'bg-emerald-500/20 text-emerald-300 border border-emerald-500/30' : 'bg-rose-500/20 text-rose-300 border border-rose-500/30') : 'bg-amber-500/20 text-amber-300 border border-amber-500/30'
                 }`}>
-                  {ativo ? 'Ativo' : 'Inativo'}
+                  {user ? (ativo ? 'Ativo' : 'Inativo') : 'Novo Cadastro'}
                 </span>
               </div>
               <p className="text-xs text-slate-300 mt-0.5 flex items-center gap-2">
-                <span className="truncate">{email || 'Sem e-mail'}</span>
+                <span className="truncate">{email || (user ? 'Sem e-mail' : 'Informe os dados do colaborador')}</span>
                 <span>•</span>
-                <span className="capitalize font-medium text-blue-300">{tipo}</span>
+                <span className="capitalize font-medium text-amber-400">{tipo}</span>
               </p>
             </div>
           </div>
@@ -853,7 +898,7 @@ export const AdminUserEditModal: React.FC<AdminUserEditModalProps> = ({
               ) : (
                 <>
                   <Save size={15} />
-                  Salvar Alterações
+                  <span>{user ? 'Salvar Alterações' : 'Cadastrar Colaborador'}</span>
                 </>
               )}
             </button>

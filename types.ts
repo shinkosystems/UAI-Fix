@@ -6,6 +6,7 @@ export interface Geral {
   imagem: string;
   dependencia: number | null;
   ativa: boolean;
+  organization_id?: string | null;
 }
 
 export interface Agenda {

@@ -291,18 +291,16 @@ const AdminLayout: React.FC<AdminLayoutProps> = ({ children }) => {
               <ChevronRight size={14} className="opacity-50 flex-shrink-0" />
             </button>
 
-            {isSuperAdminView && (
-              <button
-                onClick={() => { navigate('/admin/atividades'); setIsSidebarOpen(false); }}
-                className={`w-full h-11 flex items-center justify-between px-3.5 rounded-xl transition-all ${isActive('/admin/atividades')}`}
-              >
-                <div className="flex items-center space-x-3 truncate">
-                  <Layers size={18} className="flex-shrink-0" />
-                  <span className="text-xs font-bold tracking-tight whitespace-nowrap">Atividades & Serviços</span>
-                </div>
-                <ChevronRight size={14} className="opacity-50 flex-shrink-0" />
-              </button>
-            )}
+            <button
+              onClick={() => { navigate('/admin/atividades'); setIsSidebarOpen(false); }}
+              className={`w-full h-11 flex items-center justify-between px-3.5 rounded-xl transition-all ${isActive('/admin/atividades')}`}
+            >
+              <div className="flex items-center space-x-3 truncate">
+                <Layers size={18} className="flex-shrink-0" />
+                <span className="text-xs font-bold tracking-tight whitespace-nowrap">Atividades & Serviços</span>
+              </div>
+              <ChevronRight size={14} className="opacity-50 flex-shrink-0" />
+            </button>
 
             {/* Seção Inteligência & Marketing (Exclusivo Super Admin) */}
             {isSuperAdminView && (

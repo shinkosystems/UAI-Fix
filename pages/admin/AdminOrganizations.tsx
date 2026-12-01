@@ -32,7 +32,12 @@ export const AdminOrganizations: React.FC = () => {
     limite_colaboradores: 25,
     limite_chamados_mes: 500,
     cor_primaria: '#f89301',
-    ativo: true
+    ativo: true,
+    // Dados do Gestor Inicial (Obrigatório na criação)
+    gestorNome: '',
+    gestorEmail: '',
+    gestorWhatsapp: '',
+    gestorCargo: 'Gestor Geral'
   });
 
   const fetchOrganizations = async () => {
@@ -103,7 +108,11 @@ export const AdminOrganizations: React.FC = () => {
       limite_colaboradores: 25,
       limite_chamados_mes: 500,
       cor_primaria: '#f89301',
-      ativo: true
+      ativo: true,
+      gestorNome: '',
+      gestorEmail: '',
+      gestorWhatsapp: '',
+      gestorCargo: 'Gestor Geral'
     });
     setIsModalOpen(true);
   };
@@ -121,7 +130,11 @@ export const AdminOrganizations: React.FC = () => {
       limite_colaboradores: org.limite_colaboradores || 25,
       limite_chamados_mes: org.limite_chamados_mes || 500,
       cor_primaria: org.cor_primaria || '#f89301',
-      ativo: org.ativo !== false
+      ativo: org.ativo !== false,
+      gestorNome: '',
+      gestorEmail: '',
+      gestorWhatsapp: '',
+      gestorCargo: 'Gestor Geral'
     });
     setIsModalOpen(true);
   };
@@ -131,6 +144,13 @@ export const AdminOrganizations: React.FC = () => {
     if (!formData.nome || !formData.slug) {
       alert('Preencha o Nome e o Slug da Organização.');
       return;
+    }
+
+    if (!selectedOrg) {
+      if (!formData.gestorNome.trim() || !formData.gestorEmail.trim()) {
+        alert('É obrigatório informar o Nome e E-mail do Gestor para criar a nova organização.');
+        return;
+      }
     }
 
     try {
@@ -158,8 +178,8 @@ export const AdminOrganizations: React.FC = () => {
 
         if (error) throw error;
       } else {
-        // Create
-        const { error } = await supabase
+        // Create Organization and select the created record
+        const { data: newOrg, error: orgError } = await supabase
           .from('organizations')
           .insert([{
             nome: formData.nome,
@@ -173,9 +193,33 @@ export const AdminOrganizations: React.FC = () => {
             limite_chamados_mes: Number(formData.limite_chamados_mes),
             cor_primaria: formData.cor_primaria,
             ativo: formData.ativo
+          }])
+          .select()
+          .single();
+
+        if (orgError) throw orgError;
+
+        // Criar compulsoriamente o usuário Gestor vinculado à nova organização
+        const cleanPhone = formData.gestorWhatsapp.replace(/\D/g, '');
+        const { error: userError } = await supabase
+          .from('users')
+          .insert([{
+            nome: formData.gestorNome.trim(),
+            email: formData.gestorEmail.toLowerCase().trim(),
+            whatsapp: cleanPhone || null,
+            cargo: formData.gestorCargo.trim() || 'Gestor Geral',
+            departamento: 'Operações & Gestão',
+            tipo: 'Gestor',
+            organization_id: newOrg.id,
+            ativo: true,
+            is_super_admin: false,
+            uuid: crypto.randomUUID()
           }]);
 
-        if (error) throw error;
+        if (userError) {
+          console.warn('Organização criada, aviso ao criar usuário gestor:', userError);
+          alert(`Organização criada! Houve um aviso ao vincular o gestor: ${userError.message}`);
+        }
       }
 
       setIsModalOpen(false);
@@ -498,6 +542,69 @@ export const AdminOrganizations: React.FC = () => {
                   />
                 </div>
               </div>
+
+              {/* Seção Obrigatória de Gestor Inicial (Apenas para Criação) */}
+              {!selectedOrg && (
+                <div className="bg-amber-50/60 border border-amber-200/80 rounded-2xl p-4.5 space-y-3 mt-2">
+                  <div className="flex items-center gap-2">
+                    <span className="p-1.5 bg-amber-500 text-slate-950 rounded-lg text-xs font-bold">👤</span>
+                    <div>
+                      <h4 className="text-xs font-black text-slate-900 uppercase tracking-wider">Gestor Responsável (Obrigatório)</h4>
+                      <p className="text-[11px] text-slate-600">Este usuário será criado simultaneamente com perfil de Gestor vinculado a esta organização.</p>
+                    </div>
+                  </div>
+
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 pt-1">
+                    <div>
+                      <label className="block text-[11px] font-bold text-slate-700 mb-1">Nome Completo do Gestor *</label>
+                      <input
+                        type="text"
+                        required={!selectedOrg}
+                        placeholder="Ex: Carlos Oliveira"
+                        value={formData.gestorNome}
+                        onChange={e => setFormData({ ...formData, gestorNome: e.target.value })}
+                        className="w-full text-xs px-3 py-2 bg-white border border-amber-200 rounded-lg focus:ring-2 focus:ring-amber-500 focus:outline-none"
+                      />
+                    </div>
+
+                    <div>
+                      <label className="block text-[11px] font-bold text-slate-700 mb-1">E-mail Corporativo *</label>
+                      <input
+                        type="email"
+                        required={!selectedOrg}
+                        placeholder="gestor@empresa.com"
+                        value={formData.gestorEmail}
+                        onChange={e => setFormData({ ...formData, gestorEmail: e.target.value })}
+                        className="w-full text-xs px-3 py-2 bg-white border border-amber-200 rounded-lg focus:ring-2 focus:ring-amber-500 focus:outline-none"
+                      />
+                    </div>
+                  </div>
+
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                    <div>
+                      <label className="block text-[11px] font-bold text-slate-700 mb-1">WhatsApp / Telefone</label>
+                      <input
+                        type="text"
+                        placeholder="(31) 98888-7777"
+                        value={formData.gestorWhatsapp}
+                        onChange={e => setFormData({ ...formData, gestorWhatsapp: e.target.value })}
+                        className="w-full text-xs px-3 py-2 bg-white border border-amber-200 rounded-lg focus:ring-2 focus:ring-amber-500 focus:outline-none"
+                      />
+                    </div>
+
+                    <div>
+                      <label className="block text-[11px] font-bold text-slate-700 mb-1">Cargo / Função</label>
+                      <input
+                        type="text"
+                        placeholder="Ex: Gerente Operacional"
+                        value={formData.gestorCargo}
+                        onChange={e => setFormData({ ...formData, gestorCargo: e.target.value })}
+                        className="w-full text-xs px-3 py-2 bg-white border border-amber-200 rounded-lg focus:ring-2 focus:ring-amber-500 focus:outline-none"
+                      />
+                    </div>
+                  </div>
+                </div>
+              )}
 
               <div className="flex items-center gap-2 pt-2">
                 <input

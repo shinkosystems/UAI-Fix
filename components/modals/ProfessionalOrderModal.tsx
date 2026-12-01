@@ -429,6 +429,12 @@ const ProfessionalOrderModal: React.FC<ProfessionalOrderModalProps> = ({
         try {
             let query = supabase.from('users').select('*').ilike('tipo', 'profissional').eq('ativo', true);
 
+            // Multi-tenant: filtra operadores da organização do chamado, se houver
+            const targetOrgId = normalizedItem.organization_id || order?.organization_id;
+            if (targetOrgId) {
+                query = query.eq('organization_id', targetOrgId);
+            }
+
             if (atividadeId) {
                 const id = typeof atividadeId === 'string' ? parseInt(atividadeId) : atividadeId;
                 if (!isNaN(id)) {
@@ -444,7 +450,21 @@ const ProfessionalOrderModal: React.FC<ProfessionalOrderModalProps> = ({
             }
 
             const { data } = await query.order('nome');
-            if (data) setAvailableProfessionals(data);
+            if (data && data.length > 0) {
+                setAvailableProfessionals(data);
+            } else if (targetOrgId) {
+                // Fallback: busca todos os operadores daquela organização
+                const { data: allOrgProfs } = await supabase
+                    .from('users')
+                    .select('*')
+                    .ilike('tipo', 'profissional')
+                    .eq('ativo', true)
+                    .eq('organization_id', targetOrgId)
+                    .order('nome');
+                if (allOrgProfs) setAvailableProfessionals(allOrgProfs);
+            } else {
+                if (data) setAvailableProfessionals(data);
+            }
         } catch (error) {
             console.error('Erro ao buscar profissionais:', error);
         }

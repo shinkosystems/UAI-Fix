@@ -1,6 +1,6 @@
 import React, { useEffect, useState } from 'react';
 import { supabase } from '../../supabaseClient';
-import { Search, Users, UserCheck, Shield, Mail, Phone, MapPin, RefreshCw, Edit2, Building2, Briefcase, Sparkles, FileSpreadsheet } from 'lucide-react';
+import { Search, Users, UserCheck, Shield, Mail, Phone, MapPin, RefreshCw, Edit2, Building2, Briefcase, Sparkles, FileSpreadsheet, Plus } from 'lucide-react';
 import { User, Organization, Geral } from '../../types';
 import AdminUserEditModal from '../../components/modals/AdminUserEditModal';
 import AdminImportParceirasModal from '../../components/modals/AdminImportParceirasModal';
@@ -65,15 +65,24 @@ const AdminUsers: React.FC = () => {
     setIsModalOpen(true);
   };
 
+  const handleOpenCreateUser = () => {
+    setSelectedUser(null);
+    setIsModalOpen(true);
+  };
+
   const handleUserUpdated = (updatedUser: User) => {
-    setUsers((prevUsers) =>
-      prevUsers.map((usr) => {
-        if ((usr.uuid && usr.uuid === updatedUser.uuid) || usr.id === updatedUser.id) {
-          return updatedUser;
-        }
-        return usr;
-      })
-    );
+    setUsers((prevUsers) => {
+      const exists = prevUsers.some((usr) => (usr.uuid && usr.uuid === updatedUser.uuid) || usr.id === updatedUser.id);
+      if (exists) {
+        return prevUsers.map((usr) => {
+          if ((usr.uuid && usr.uuid === updatedUser.uuid) || usr.id === updatedUser.id) {
+            return updatedUser;
+          }
+          return usr;
+        });
+      }
+      return [updatedUser, ...prevUsers];
+    });
     if (selectedUser && ((selectedUser.uuid && selectedUser.uuid === updatedUser.uuid) || selectedUser.id === updatedUser.id)) {
       setSelectedUser(updatedUser);
     }
@@ -166,6 +175,13 @@ const AdminUsers: React.FC = () => {
           <p className="text-xs text-slate-500 mt-1">Gerencie colaboradores por organização, cargos, permissões e especialidades técnicas habilitadas.</p>
         </div>
         <div className="flex items-center gap-2">
+          <button
+            onClick={handleOpenCreateUser}
+            className="inline-flex items-center gap-2 px-4 py-2 bg-gradient-to-r from-blue-600 to-indigo-600 hover:from-blue-700 hover:to-indigo-700 text-white rounded-xl text-xs font-bold transition-all shadow-sm shadow-blue-500/20 active:scale-95 cursor-pointer"
+          >
+            <Plus size={15} />
+            Novo Colaborador / Operador
+          </button>
           <button
             onClick={() => setIsImportModalOpen(true)}
             className="inline-flex items-center gap-2 px-4 py-2 bg-gradient-to-r from-amber-500 to-orange-600 hover:from-amber-600 hover:to-orange-700 text-white rounded-xl text-xs font-bold transition-all shadow-sm shadow-amber-500/20 active:scale-95 cursor-pointer"
