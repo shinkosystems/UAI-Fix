@@ -46,51 +46,6 @@ interface Chat {
   messages?: Message[];
 }
 
-const MOCK_CHATS: Chat[] = [
-  {
-    id: '1',
-    phone: '5531999990001',
-    name: 'João Silva',
-    avatar: 'https://i.pravatar.cc/150?u=1',
-    lastMessage: 'Olá, gostaria de saber o status do meu pedido.',
-    time: '10:45',
-    unread: 2,
-    online: true,
-    messages: [
-      { id: '1-1', text: 'Bom dia!', sender: 'contact', timestamp: '10:40', dateStr: '2023-10-10', status: 'read' },
-      { id: '1-2', text: 'Bom dia, João! Como posso ajudar?', sender: 'me', timestamp: '10:42', dateStr: '2023-10-10', status: 'read' },
-      { id: '1-3', text: 'Olá, gostaria de saber o status do meu pedido.', sender: 'contact', timestamp: '10:45', dateStr: '2023-10-10', status: 'read' },
-    ]
-  },
-  {
-    id: '2',
-    phone: '5531999990002',
-    name: 'Maria Oliveira',
-    avatar: 'https://i.pravatar.cc/150?u=2',
-    lastMessage: 'Obrigada pelo atendimento!',
-    time: '09:30',
-    unread: 0,
-    online: false,
-    messages: [
-      { id: '2-1', text: 'Seu serviço foi concluído com sucesso.', sender: 'me', timestamp: '09:25', dateStr: '2023-10-10', status: 'read' },
-      { id: '2-2', text: 'Obrigada pelo atendimento!', sender: 'contact', timestamp: '09:30', dateStr: '2023-10-10', status: 'read' },
-    ]
-  },
-  {
-    id: '3',
-    phone: '5531999990003',
-    name: 'Carlos Santos',
-    avatar: 'https://i.pravatar.cc/150?u=3',
-    lastMessage: 'Pode me enviar o orçamento?',
-    time: 'Ontem',
-    unread: 0,
-    online: false,
-    messages: [
-      { id: '3-1', text: 'Pode me enviar o orçamento?', sender: 'contact', timestamp: 'Ontem', dateStr: '2023-10-09', status: 'read' },
-    ]
-  }
-];
-
 const Whatsapp: React.FC = () => {
   const [chats, setChats] = useState<Chat[]>([]);
   const [selectedChat, setSelectedChat] = useState<Chat | null>(null);
